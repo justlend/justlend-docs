@@ -148,8 +148,8 @@
         },
         "about": { "@id": "https://docs.justlend.org/#protocol" },
         "description": "The 10 most common foot-guns when integrating with JustLend on TRON \u2014 USDT-style approve race, enterMarkets requirement, mint() overload between jTRX and jTRC20, redeem vs redeemUnderlying, jToken decimals mismatch, liquidateBorrow close factor, uint256(-1) magic, TRX gas model, oracle-staleness behavior, and legacy market caveats.",
-        "dateModified": "2026-11-23",
-        "datePublished": "2026-11-23"
+        "dateModified": "2026-12-18",
+        "datePublished": "2026-12-18"
       }
     ]
   }
@@ -1619,9 +1619,9 @@
 
 
 <li class="md-nav__item ">
-  <a href="#1-usdt-style-approve-race-condition" class="md-nav__link">
+  <a href="#1-trc20-approve-race-condition-defensive-zero-first-pattern" class="md-nav__link">
     <span class="md-ellipsis">
-      1. USDT-style approve() race condition
+      1. TRC20 approve() race condition &amp; defensive zero-first pattern
     </span>
   </a>
   
@@ -2858,8 +2858,8 @@
 <tbody>
 <tr>
 <td>1</td>
-<td><code>approve()</code> reverts mid-flow</td>
-<td>USDT-style TRC20 needs <code>approve(0)</code> before <code>approve(N)</code>.</td>
+<td><code>approve()</code> race or legacy non-zero revert</td>
+<td>Some legacy tokens reject non-zero → non-zero <code>approve()</code>, and direct overwrites carry an allowance race risk; reset via <code>approve(0)</code> defensively (current TRON Mainnet USDT allows direct overwrite).</td>
 </tr>
 <tr>
 <td>2</td>
@@ -2909,25 +2909,48 @@
 </tbody>
 </table>
 <hr />
-<h2 id="1-usdt-style-approve-race-condition">1. USDT-style <code>approve()</code> race condition<a class="headerlink" href="#1-usdt-style-approve-race-condition" title="Permanent link">&para;</a></h2>
-<p><strong>Symptom.</strong> Your second call to <code>approve(jUSDT, N)</code> reverts. Your <code>mint(N)</code> then fails to pull funds.</p>
-<p><strong>Root cause.</strong> Some TRC20s — notably <strong>TRON USDT</strong> (<code>TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t</code>) — reject <code>approve(spender, newAmount)</code> when the current allowance is non-zero. This is non-standard but historical and not going to change. JustLend markets affected today: <code>jUSDT</code>, <code>jUSDCOLD</code>, <code>jTUSD</code>, <code>jUSDDOLD</code>, <code>jBUSDOLD</code> (and any future USDT-derived underlying).</p>
+<h2 id="1-trc20-approve-race-condition-defensive-zero-first-pattern">1. TRC20 <code>approve()</code> race condition &amp; defensive zero-first pattern<a class="headerlink" href="#1-trc20-approve-race-condition-defensive-zero-first-pattern" title="Permanent link">&para;</a></h2>
+<p><strong>Symptom.</strong> Modifying an existing non-zero allowance directly (<code>approve(spender, newAmount)</code>) exposes callers to the classic ERC20/TRC20 allowance race condition, and on some legacy or cross-chain tokens (such as Ethereum Mainnet USDT) the call reverts unless the allowance is reset to <code>0</code> first.</p>
+<p><strong>Contract behavior vs. compatibility recommendation.</strong></p>
+<ul>
+<li><strong>TRON Mainnet USDT (<code>TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t</code>):</strong> The current verified contract (<code>deprecated == false</code>) <strong>allows</strong> overwriting a non-zero allowance directly — it does <strong>not</strong> force <code>approve(0)</code> before <code>approve(N)</code>.</li>
+<li><strong>Other TRC20 underlyings &amp; other networks:</strong> Do not assume every token shares the same implementation. If you omit the zero-first reset, verify the specific token's deployed contract on the target network first.</li>
+<li><strong>Why <code>approve(0)</code> → <code>approve(N)</code> is still recommended:</strong> Using the zero-first pattern defensively avoids the allowance front-running race condition when changing an active allowance and keeps multi-token / cross-chain code compatible with tokens that do enforce zero-first resets at the contract level.</li>
+</ul>
 <p><strong>Safe pattern.</strong></p>
-<div class="highlight"><pre><span></span><code><span class="c1">// Requires tronWeb.defaultAddress.base58 to be set (via setAddress, privateKey,</span>
+<div class="highlight"><pre><span></span><code><span class="c1">// Reusable defensive approve helper: skips redundant approve() when allowance</span>
+<span class="c1">// already matches, resets differing non-zero allowance to 0 first, waits for</span>
+<span class="c1">// on-chain confirmation, and re-verifies the updated allowance.</span>
+<span class="c1">// Requires tronWeb.defaultAddress.base58 to be set (via setAddress, privateKey,</span>
 <span class="c1">// or TronLink injection). Throws early if not — silent "no sender" failures</span>
 <span class="c1">// are the most common source of confusion in TronWeb.</span>
 <span class="k">async</span><span class="w"> </span><span class="kd">function</span><span class="w"> </span><span class="nx">safeApprove</span><span class="p">(</span><span class="nx">token</span><span class="p">,</span><span class="w"> </span><span class="nx">spender</span><span class="p">,</span><span class="w"> </span><span class="nx">amount</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">owner</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">tronWeb</span><span class="p">.</span><span class="nx">defaultAddress</span><span class="p">.</span><span class="nx">base58</span><span class="p">;</span>
 <span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="nx">owner</span><span class="p">)</span><span class="w"> </span><span class="k">throw</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="ne">Error</span><span class="p">(</span><span class="s1">'tronWeb.defaultAddress not set'</span><span class="p">);</span>
-
-<span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">current</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="k">await</span><span class="w"> </span><span class="nx">token</span><span class="p">.</span><span class="nx">allowance</span><span class="p">(</span><span class="nx">owner</span><span class="p">,</span><span class="w"> </span><span class="nx">spender</span><span class="p">).</span><span class="nx">call</span><span class="p">()).</span><span class="nx">toString</span><span class="p">();</span>
-<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nx">current</span><span class="w"> </span><span class="o">!==</span><span class="w"> </span><span class="s1">'0'</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nx">current</span><span class="w"> </span><span class="o">!==</span><span class="w"> </span><span class="nb">String</span><span class="p">(</span><span class="nx">amount</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="k">await</span><span class="w"> </span><span class="nx">token</span><span class="p">.</span><span class="nx">approve</span><span class="p">(</span><span class="nx">spender</span><span class="p">,</span><span class="w"> </span><span class="mf">0</span><span class="p">).</span><span class="nx">send</span><span class="p">();</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nx">amount</span><span class="w"> </span><span class="o">===</span><span class="w"> </span><span class="kc">undefined</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="nx">amount</span><span class="w"> </span><span class="o">===</span><span class="w"> </span><span class="kc">null</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="nx">amount</span><span class="w"> </span><span class="o">===</span><span class="w"> </span><span class="s1">''</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">throw</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="ne">Error</span><span class="p">(</span><span class="s1">'approval amount is required'</span><span class="p">);</span>
 <span class="w">  </span><span class="p">}</span>
-<span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="nx">token</span><span class="p">.</span><span class="nx">approve</span><span class="p">(</span><span class="nx">spender</span><span class="p">,</span><span class="w"> </span><span class="nx">amount</span><span class="p">).</span><span class="nx">send</span><span class="p">();</span>
+
+<span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">target</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">BigInt</span><span class="p">(</span><span class="nx">amount</span><span class="p">);</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nx">target</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">0n</span><span class="p">)</span><span class="w"> </span><span class="k">throw</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="ne">Error</span><span class="p">(</span><span class="s1">'approval amount must be non-negative'</span><span class="p">);</span>
+
+<span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">sendOpts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">shouldPollResponse</span><span class="o">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nx">rawResponse</span><span class="o">:</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">};</span>
+<span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">current</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">BigInt</span><span class="p">((</span><span class="k">await</span><span class="w"> </span><span class="nx">token</span><span class="p">.</span><span class="nx">allowance</span><span class="p">(</span><span class="nx">owner</span><span class="p">,</span><span class="w"> </span><span class="nx">spender</span><span class="p">).</span><span class="nx">call</span><span class="p">()).</span><span class="nx">toString</span><span class="p">());</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nx">current</span><span class="w"> </span><span class="o">!==</span><span class="w"> </span><span class="mi">0n</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nx">current</span><span class="w"> </span><span class="o">!==</span><span class="w"> </span><span class="nx">target</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">await</span><span class="w"> </span><span class="nx">token</span><span class="p">.</span><span class="nx">approve</span><span class="p">(</span><span class="nx">spender</span><span class="p">,</span><span class="w"> </span><span class="mf">0</span><span class="p">).</span><span class="nx">send</span><span class="p">(</span><span class="nx">sendOpts</span><span class="p">);</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nx">current</span><span class="w"> </span><span class="o">!==</span><span class="w"> </span><span class="nx">target</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">await</span><span class="w"> </span><span class="nx">token</span><span class="p">.</span><span class="nx">approve</span><span class="p">(</span><span class="nx">spender</span><span class="p">,</span><span class="w"> </span><span class="nx">target</span><span class="p">.</span><span class="nx">toString</span><span class="p">()).</span><span class="nx">send</span><span class="p">(</span><span class="nx">sendOpts</span><span class="p">);</span>
+<span class="w">  </span><span class="p">}</span>
+
+<span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">confirmed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">BigInt</span><span class="p">((</span><span class="k">await</span><span class="w"> </span><span class="nx">token</span><span class="p">.</span><span class="nx">allowance</span><span class="p">(</span><span class="nx">owner</span><span class="p">,</span><span class="w"> </span><span class="nx">spender</span><span class="p">).</span><span class="nx">call</span><span class="p">()).</span><span class="nx">toString</span><span class="p">());</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nx">confirmed</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="nx">target</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">throw</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="ne">Error</span><span class="p">(</span><span class="sb">`allowance not effective yet: confirmed=</span><span class="si">${</span><span class="nx">confirmed</span><span class="si">}</span><span class="sb">, required=</span><span class="si">${</span><span class="nx">target</span><span class="si">}</span><span class="sb">`</span><span class="p">);</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="nx">confirmed</span><span class="p">.</span><span class="nx">toString</span><span class="p">();</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>Standard-compliant TRC20s (USDD, BTC, WBTC, sTRX, …) tolerate non-zero → non-zero, but running the pattern unconditionally costs one extra <code>approve(0)</code> only when changing the value — cheap insurance.</p>
+<p>Current TRON Mainnet USDT and standard TRC20s (USDD, BTC, WBTC, sTRX, …) allow non-zero → non-zero <code>approve()</code> overwrites, while running <code>safeApprove</code> remains a low-cost defensive compatibility and race-mitigation pattern when changing a live allowance.</p>
 <hr />
 <h2 id="2-entermarkets-is-required-for-collateral-to-count">2. <code>enterMarkets()</code> is required for collateral to count<a class="headerlink" href="#2-entermarkets-is-required-for-collateral-to-count" title="Permanent link">&para;</a></h2>
 <p><strong>Symptom.</strong> <code>borrow()</code> reverts with <code>COMPTROLLER_REJECTION</code> even though you supplied plenty of an asset whose <code>collateralFactorMantissa &gt; 0</code>.</p>
@@ -3021,7 +3044,7 @@
 <div class="highlight"><pre><span></span><code><span class="kd">const</span><span class="w"> </span><span class="nx">MAX_UINT</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2n</span><span class="w"> </span><span class="o">**</span><span class="w"> </span><span class="mi">256n</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1n</span><span class="p">;</span>
 <span class="k">await</span><span class="w"> </span><span class="nx">jUSDT</span><span class="p">.</span><span class="nx">repayBorrow</span><span class="p">(</span><span class="nx">MAX_UINT</span><span class="p">.</span><span class="nx">toString</span><span class="p">()).</span><span class="nx">send</span><span class="p">();</span>
 </code></pre></div>
-<p>Same sentinel works for <code>repayBorrowBehalf(borrower, MAX_UINT)</code>. Make sure your <code>approve()</code> allowance is at least equal to the current debt (or use <code>MAX_UINT</code> for the approval too — but mind pitfall #1 for USDT-style underlyings).</p>
+<p>Same sentinel works for <code>repayBorrowBehalf(borrower, MAX_UINT)</code>. Make sure both your wallet balance and <code>approve()</code> allowance cover the full debt plus any newly accrued interest up to execution time (or approve <code>MAX_UINT</code> — and see pitfall #1 for the defensive zero-first approve pattern when updating an existing non-zero allowance).</p>
 <hr />
 <h2 id="8-tron-resource-model-not-ethereum-gas">8. TRON resource model — not Ethereum gas<a class="headerlink" href="#8-tron-resource-model-not-ethereum-gas" title="Permanent link">&para;</a></h2>
 <p><strong>Symptom.</strong> "out of energy" revert despite the TRX balance looking fine.</p>
@@ -3078,7 +3101,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="November 23, 2026 07:57:00 UTC">2026-11-23</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 18, 2026 10:20:55 UTC">2026-12-18</span>
   </span>
 
     

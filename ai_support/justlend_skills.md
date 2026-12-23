@@ -41,16 +41,16 @@ It also works as a standalone **CLI tool** for quick market checks directly from
 
 The project includes 6 structured skill modules in the `/skills` directory that provide AI agents with domain-specific instructions and workflows:
 
-| Skill | Description | MCP Server Required |
-|-------|-------------|---------------------|
-| **justlend-lending-v1** | V1 lending queries and supply/borrow/repay/withdraw workflows | Built-in for reads; Full MCP for writes |
-| **justlend-lending-v2** | JustLend V2 (Moolah) isolated markets + ERC4626 vaults: supply/borrow/liquidate | Full MCP Server |
-| **justlend-trx-staking** | Stake TRX for sTRX liquid staking tokens | Full MCP Server |
-| **justlend-energy-rental** | Rent TRON Energy at discounted rates (50-80% cheaper) | Full MCP Server |
-| **justlend-energy-purchase** | Quote, confirm, track, and safely inspect unresolved direct Energy purchases | Full MCP Server |
-| **justlend-governance-v1** | View proposals, deposit JST for voting power, cast votes | Full MCP Server |
+| Skill | Description | MCP Server Required | Read-only boundary & Full MCP handoff | Wallet & HITL confirmation |
+|-------|-------------|---------------------|---------------------------------------|----------------------------|
+| **justlend-lending-v1** | V1 lending queries and supply/borrow/repay/withdraw workflows | Built-in for reads; Full MCP for writes | Bundled 9-tool server handles read-only market, position, balance, and allowance checks; hand off to Full MCP Server when initiating `approve_underlying`, `supply`, `borrow`, `repay`, or `withdraw`. | Reads: API key only (no wallet, no HITL). Writes: signing wallet + explicit HITL confirmation. |
+| **justlend-lending-v2** | JustLend V2 (Moolah) isolated markets + ERC4626 vaults: supply/borrow/liquidate | Full MCP Server | Not in bundled lite server — hand off to Full MCP Server for V2 reads (`get_moolah_*`) and writes (market: `moolah_supply_collateral` / `moolah_borrow` / `moolah_repay` / `moolah_withdraw_collateral` (`approve_moolah_proxy` only for TRC20 collateral supply or repayment); vault: `moolah_vault_deposit` / `moolah_vault_withdraw` / `moolah_vault_redeem` (`approve_moolah_vault` only for TRC20 deposits); liquidation: `approve_liquidator_token` → `moolah_liquidate`). | Full MCP reads: no signing / no HITL (`get_moolah_user_position` needs no wallet with explicit `address`, or wallet context when omitted). Writes (especially irreversible `moolah_liquidate`): signing wallet + HITL. |
+| **justlend-trx-staking** | Stake TRX for sTRX liquid staking tokens | Full MCP Server | Bundled lite server only checks native `get_trx_balance`; hand off to Full MCP Server for sTRX status reads (`get_strx_dashboard`, `get_strx_account`, `get_strx_balance`, `check_strx_withdrawal_eligibility`) and writes (`stake_trx_to_strx`, `unstake_strx`, `claim_strx_rewards`). | Public `get_strx_dashboard` & explicit-`address` status reads: no wallet / no HITL. Omitting `address` on account/balance/eligibility reads: configured wallet context (no signing) / no HITL. Writes (`unstake_strx`, etc.): signing wallet + unbonding disclosure + explicit HITL. |
+| **justlend-energy-rental** | Rent TRON Energy at discounted rates (50-80% cheaper) | Full MCP Server | Hand off to Full MCP Server for quotes/order reads (`calculate_energy_rental_price`, `get_user_energy_rental_orders`, `get_energy_rent_info`, `get_return_rental_info`) and writes (`rent_energy`, `return_energy_rental`). | Reads: no signing / no HITL. Without `receiverAddress`, `calculate_energy_rental_price` gives a wallet-free estimate only; with `receiverAddress`, it requires a configured wallet context (no signing, no HITL) to check for renewals. Order/rent-info reads need wallet context only if `address`/`renterAddress` is omitted. Writes: signing wallet + `maxPrepaymentTrx` / `expectedIsRenewal` review + HITL. |
+| **justlend-energy-purchase** | Quote, confirm, track, and safely inspect unresolved direct Energy purchases | Full MCP Server | Hand off to Full MCP Server for quote/history/risk reads and `buy_energy_direct` payment submission. | Reads: no signing / no HITL. Quotes need no wallet. `get_energy_purchase_history` needs wallet context only if `address` is omitted; `get_energy_payment_risk` always needs it. `buy_energy_direct`: signing wallet + exact `total_sun` HITL. |
+| **justlend-governance-v1** | View proposals, deposit JST for voting power, cast votes | Full MCP Server | Hand off to Full MCP Server for proposal/vote reads (`get_proposal_list`, `get_vote_info`) and voting writes (`approve_jst_for_voting`, `deposit_jst_for_votes`, `cast_vote`, `withdraw_votes_*`). | Public reads & explicit-`address` `get_vote_info`: no wallet / no HITL; omitting `address` requires wallet context (no signing). Writes (locking JST as WJST / voting): signing wallet + explicit HITL. |
 
-The read-only portions of `justlend-lending-v1` work with the built-in 9 query tools. Its write flows and the other five skills require the [full MCP server](mcp_server.md) for tool execution.
+The read-only portions of `justlend-lending-v1` work with the built-in 9 query tools. Its write flows and the other five skills require the [full MCP server](mcp_server.md) for tool execution. Across all modules, read-only queries never require signing or HITL approval (note that Full MCP reads require a configured wallet context when an optional `address`/`renterAddress` parameter is omitted, when `calculate_energy_rental_price` checks renewals with `receiverAddress`, or for `get_energy_payment_risk`); crossing into any state-changing write tool requires handing off to `@justlend/mcp-server-justlend` with a signing wallet and explicit user confirmation.
 
 ## Bundled Market Shortcuts
 
@@ -256,8 +256,11 @@ Core lending skill providing market queries, account analysis, and health factor
 
 Liquid staking skill for TRX. Stake TRX to receive sTRX tokens that earn staking rewards automatically while remaining usable in DeFi.
 
-!!! note
-    This skill requires the [full MCP server](mcp_server.md) for tool execution.
+!!! note "Read-only boundary, Full MCP handoff & HITL confirmation"
+    This skill requires the [full MCP server](mcp_server.md) for tool execution (the bundled 9-tool lite server covers V1 market/balance queries only, not sTRX tools).
+
+    - **Read-only status queries (no signing, no HITL):** `get_strx_dashboard` needs no wallet; `get_strx_account`, `get_strx_balance`, and `check_strx_withdrawal_eligibility` need no wallet when `address` is passed explicitly, or require a **configured wallet context** (still no signing, no HITL) when `address` is omitted. Reading status never authorizes a transaction.
+    - **Write handoff (`stake_trx_to_strx`, `unstake_strx`, `claim_strx_rewards`):** Switching from viewing status to initiating `unstake_strx` (or staking/claiming) requires the full MCP server with a **signing wallet**, previewing current sTRX balance/exchange rate and the **~14-day unbonding period**, and obtaining **explicit user HITL confirmation** before signing.
 
 **How it works:** Deposit TRX → receive sTRX → rewards accrue via exchange rate appreciation → unstake with ~14 day unbonding period.
 
@@ -318,7 +321,11 @@ Pin schema major `1`. Input types and required flags come from each tool's `inpu
 | `get_token_balance` | `address` · **required**, `token` · **required** | `{ address, token, balance }` for bundled TRC20 shortcuts (`USDT`, `USDD`, …), or `{ address, balance }` for native `TRX`. Unknown symbols fail with `invalid_input` (never fall back to TRX) |
 | `check_allowance` | `address` · **required**, `asset` · **required** | `{ asset, spender, allowance, needsApproval }`; native `TRX` → `{ asset, allowance: "Infinity", needsApproval: false, note }` |
 
-> The bundled schema currently enforces JSON-string types and required fields, not a Base58 regex. Callers should still supply a valid Base58 TRON address (`T…`, 34 chars). `token`/`asset` are one of the 8 shortcut symbols resolved internally; `jtokenAddr` is a jToken contract address.
+> The bundled schema currently enforces JSON-string types and required fields, not a Base58Check validation. Callers should validate TRON addresses client-side with a full Base58Check checksum check (for example `TronWeb.isAddress()`; the regex `^T[1-9A-HJ-NP-Za-km-z]{33}$` checks shape only). Valid addresses include **EOA wallets, smart-contract addresses, and unactivated accounts**:
+>
+> - **Contract addresses can also hold TRC20 tokens** — query `get_token_balance` / on-chain `balanceOf(address)` directly for that address (*合约地址也可以持有代币，请按该地址查询 `balanceOf`*); never refuse a valid contract address (e.g. `TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`).
+> - **Unactivated accounts** (e.g. `THqPF7q3z8mmP7tWA8286pgQzgwgAVFTf4`) may return `{}` on account-metadata lookups while `balanceOf(address)` returns `0`; report activation status and token balance separately rather than misclassifying the address as invalid.
+> - `token`/`asset` are one of the 8 shortcut symbols resolved internally; `jtokenAddr` is a jToken contract address. Note that `invalid_input` is a generic parameter error (also returned for unknown token shortcuts such as `Unknown asset: STUB` or missing Nile API configuration) — inspect the error message/field rather than assuming the address is invalid.
 
 ### Error Handling
 
@@ -385,6 +392,9 @@ All tools are read-only, so a failure never leaves partial on-chain state. Even 
 
 Verify your `TRONGRID_API_KEY` is valid and not rate-limited. Get a key from [trongrid.io](https://www.trongrid.io/).
 
-### Invalid Address
+### Invalid Address vs. Contract / Unactivated Address
 
-Ensure the address is a valid TRON base58 address (starts with `T`, 34 characters).
+Validate TRON addresses client-side with a full Base58Check checksum check (for example `TronWeb.isAddress()` — regex alone only checks shape, not checksum). Note that `invalid_input` is a **generic parameter error** (it is also returned for unsupported shortcut symbols such as `Unknown asset: STUB`, unknown tool names, or missing `JUSTLEND_API_HOST` on Nile); always inspect the specific error message/field instead of attributing every `invalid_input` failure to the address:
+
+- **Smart-contract addresses** are valid TRON addresses and can hold TRC20 tokens — pass them directly to `get_token_balance` / `balanceOf(address)` (*合约地址也可以持有代币，请按该地址查询 `balanceOf`*).
+- **Unactivated accounts** are valid TRON addresses whose account-metadata lookup may return `{}` while TRC20 `balanceOf(address)` returns `0` — report activation status and token balance separately instead of treating them as invalid addresses.

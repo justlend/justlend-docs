@@ -6,8 +6,8 @@
 
 | Field | Value |
 |-------|-------|
-| `last_generated` | **2026-12-18** (ISO 8601, UTC date — substituted at build time) |
-| `docs_commit` | [`76184b6`](https://github.com/justlend/justlend-docs/commit/76184b6d5ea766050f34bd43e8751a7b898a419a) (the commit SHA this snapshot was built from — substituted at build time) |
+| `last_generated` | **2026-12-23** (ISO 8601, UTC date — substituted at build time) |
+| `docs_commit` | [`30c5e50`](https://github.com/justlend/justlend-docs/commit/30c5e509fdda3ba97bc4c3d4d1b672df2409bda7) (the commit SHA this snapshot was built from — substituted at build time) |
 | `contracts_json_source` | [`/developers/contracts.json`](https://docs.justlend.org/developers/contracts.json) — see its `_meta.last_generated` for the address-data snapshot date |
 | `mcp_server_version` | `@justlend/mcp-server-justlend` **v1.1.4** (sync date 2026-12-17) |
 | `skills_version` | `@justlend/justlend-skills` **v1.1.1** (GitHub distribution; not on npm) |

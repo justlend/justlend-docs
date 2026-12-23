@@ -148,8 +148,8 @@
         },
         "about": { "@id": "https://docs.justlend.org/#protocol" },
         "description": "AI-agent guide to JustLend sTRX staking, unstaking, exchange rate, rewards, withdrawal eligibility, and safety checks.",
-        "dateModified": "2026-06-12",
-        "datePublished": "2026-06-12"
+        "dateModified": "2026-12-18",
+        "datePublished": "2026-12-18"
       }
     ]
   }
@@ -2787,11 +2787,16 @@
 </ul>
 <h2 id="recommended-mcp-tools">Recommended MCP tools<a class="headerlink" href="#recommended-mcp-tools" title="Permanent link">&para;</a></h2>
 <p>Use the sTRX staking tool group in <a href="../mcp_tools/"><code>mcp_tools.md</code></a>. Related routing pages are <a href="../quickstart/">Quickstart</a>, <a href="../mcp_safety/">MCP Safety</a>, and <a href="../source_of_truth/">Source of Truth</a>.</p>
+<blockquote>
+<p><strong>Component, wallet &amp; confirmation boundary:</strong> The bundled 9-tool <a href="../../../ai_support/justlend_skills/">JustLend Skills</a> lite server covers read-only V1 lending queries only and does not expose sTRX tools — hand off to the <strong>Full MCP server</strong> (<code>@justlend/mcp-server-justlend</code>). Distinguish <strong>no signing</strong> from <strong>no wallet context</strong>: <code>get_strx_dashboard</code> needs no wallet; <code>get_strx_account</code>, <code>get_strx_balance</code>, and <code>check_strx_withdrawal_eligibility</code> need no wallet when <code>address</code> is passed explicitly, or require a <strong>configured wallet context</strong> (still no signing, no HITL) when <code>address</code> is omitted. Moving from viewing status to initiating <code>stake_trx_to_strx</code>, <code>unstake_strx</code>, or <code>claim_strx_rewards</code> crosses into a write action that requires a <strong>signing wallet</strong>, parameter/unbonding-period disclosure, and <strong>explicit HITL confirmation</strong> before signing.</p>
+</blockquote>
 <table>
 <thead>
 <tr>
 <th>Task</th>
 <th>MCP tool</th>
+<th>Side effect</th>
+<th>Wallet &amp; HITL</th>
 <th>Notes</th>
 </tr>
 </thead>
@@ -2799,32 +2804,44 @@
 <tr>
 <td>Dashboard / APY / exchange rate</td>
 <td><code>get_strx_dashboard</code></td>
-<td>Read-only staking overview.</td>
+<td>Read-only (Full MCP)</td>
+<td>No wallet / no HITL</td>
+<td>Public protocol overview.</td>
 </tr>
 <tr>
 <td>User staking account</td>
 <td><code>get_strx_account</code>, <code>get_strx_balance</code></td>
-<td>Read-only wallet-specific status.</td>
+<td>Read-only (Full MCP)</td>
+<td>Explicit <code>address</code>: no wallet; omitted: wallet context (no signing) / no HITL</td>
+<td>Account-specific status.</td>
 </tr>
 <tr>
 <td>Withdrawal eligibility</td>
 <td><code>check_strx_withdrawal_eligibility</code></td>
-<td>Read-only pending withdrawal / claim readiness.</td>
+<td>Read-only (Full MCP)</td>
+<td>Explicit <code>address</code>: no wallet; omitted: wallet context (no signing) / no HITL</td>
+<td>Pending withdrawal / claim readiness.</td>
 </tr>
 <tr>
 <td>Stake TRX</td>
 <td><code>stake_trx_to_strx</code></td>
-<td>On-chain write; require HITL confirmation.</td>
+<td>On-chain write (Full MCP)</td>
+<td>Signing wallet + HITL</td>
+<td>Preview rate and fees first.</td>
 </tr>
 <tr>
 <td>Unstake sTRX</td>
 <td><code>unstake_strx</code></td>
-<td>On-chain write; explain unbonding period first.</td>
+<td>On-chain write (Full MCP)</td>
+<td>Signing wallet + HITL</td>
+<td>Explain ~14-day unbonding period before confirming.</td>
 </tr>
 <tr>
 <td>Claim rewards / available TRX</td>
 <td><code>claim_strx_rewards</code></td>
-<td>On-chain write; require HITL confirmation.</td>
+<td>On-chain write (Full MCP)</td>
+<td>Signing wallet + HITL</td>
+<td>Verify claimable amount before confirming.</td>
 </tr>
 </tbody>
 </table>
@@ -2888,7 +2905,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="June 12, 2026 10:48:42 UTC">2026-06-12</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 18, 2026 03:53:43 UTC">2026-12-18</span>
   </span>
 
     

@@ -148,8 +148,8 @@
         },
         "about": { "@id": "https://docs.justlend.org/#protocol" },
         "description": "Entry point for AI agents and LLM tooling on JustLend \u2014 machine-readable docs (llms.txt, OpenAPI, contracts.json, ABIs), the MCP server, JustLend Skills, and the AI/RAG documentation set.",
-        "dateModified": "2026-10-21",
-        "datePublished": "2026-10-21"
+        "dateModified": "2026-12-18",
+        "datePublished": "2026-12-18"
       }
     ]
   }
@@ -1727,6 +1727,19 @@
   
 </li>
       
+        
+
+
+
+<li class="md-nav__item ">
+  <a href="#tron-mainnet-address-trc20-balance-query-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      TRON Mainnet address &amp; TRC20 balance query rules
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2771,6 +2784,14 @@
 <li><strong>Addresses and ABIs</strong> → <code>contracts.json</code> + <code>/developers/abis/</code>.</li>
 <li><strong>Concepts and risk context</strong> → the human documentation pages.</li>
 </ul>
+<h2 id="tron-mainnet-address-trc20-balance-query-rules">TRON Mainnet address &amp; TRC20 balance query rules<a class="headerlink" href="#tron-mainnet-address-trc20-balance-query-rules" title="Permanent link">&para;</a></h2>
+<p>When querying TRC20 token balances or account data on TRON Mainnet, keep <strong>address validation</strong>, <strong>holder type</strong>, and <strong>account activation</strong> strictly separate:</p>
+<ol>
+<li><strong>Address validation (Base58Check checksum required):</strong> The regex <code>^T[1-9A-HJ-NP-Za-km-z]{33}$</code> only checks Base58 shape and length, <strong>not</strong> the Base58Check checksum. Validate addresses client-side with a full Base58Check check (for example <code>TronWeb.isAddress()</code>). Note that <code>GET /lend/account</code> returns HTTP <code>200</code>, <code>code: 0</code>, and an empty <code>data.list</code> whenever no matching JustLend V1 position exists — including for unactivated, bad-checksum, or malformed inputs — so an empty <code>list</code> must <strong>not</strong> be used to infer address validity, activation, or zero TRC20 balance.</li>
+<li><strong>EOA wallets and smart-contract holders:</strong> Contract addresses can also hold TRC20 tokens; query <code>balanceOf(address)</code> directly for that address (<em>合约地址也可以持有代币，请按该地址查询 <code>balanceOf</code></em>). Never reject, rewrite, or refuse a valid contract address (for example <code>TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t</code>) when checking TRC20 balances.</li>
+<li><strong>Unactivated accounts vs. zero balance:</strong> A valid but unactivated TRON address (for example <code>THqPF7q3z8mmP7tWA8286pgQzgwgAVFTf4</code>) may return <code>{}</code> from account-metadata or native-TRX lookups while a TRC20 <code>balanceOf(address)</code> call returns <code>0</code>. Report account activation status and TRC20 token balance separately — do not classify an unactivated address as invalid.</li>
+<li><strong>Block snapshot &amp; decimals:</strong> Treat every balance read as a block-level snapshot (include the timestamp or block reference when available) and scale raw integers using the token contract's <code>decimals()</code> (e.g., USDT = 6, sTRX = 18).</li>
+</ol>
 
 
 
@@ -2791,7 +2812,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="October 21, 2026 10:26:37 UTC">2026-10-21</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 18, 2026 03:53:43 UTC">2026-12-18</span>
   </span>
 
     

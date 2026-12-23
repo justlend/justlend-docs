@@ -148,8 +148,8 @@
         },
         "about": { "@id": "https://docs.justlend.org/#protocol" },
         "description": "How the JustLend proposal lifecycle works \u2014 discussion on the forum, on-chain submission via GovernorBravo, 3-day voting period, 48-hour Timelock, then execution. Non-whitelisted proposers need more than 200M available WJST.",
-        "dateModified": "2026-10-21",
-        "datePublished": "2026-10-21"
+        "dateModified": "2026-12-18",
+        "datePublished": "2026-12-18"
       }
     ]
   }
@@ -2712,7 +2712,7 @@
 <h3 id="governance-process"><strong>Governance Process</strong><a class="headerlink" href="#governance-process" title="Permanent link">&para;</a></h3>
 <p>JustLend governance uses JST deposited into WJST to acquire voting power for JustLend Improvement Proposals (JIPs). Proposals are typically discussed in the <a href="https://forum.justlend.org/">JUST DAO forum</a> before submission. Non-whitelisted proposers must have more than 200 million available WJST; a current whitelist entry bypasses this balance gate, but other proposal checks still apply. After voting, a non-canceled proposal passes the vote gate when For votes exceed Against votes and reach at least 600 million. It must then be queued and wait the 48-hour Timelock delay before execution; neither approval nor the passage of time automatically executes it.</p>
 <p>JST tokens enable holders to collectively act as managers of the protocol, enabling them to vote and propose. The process of submitting a proposal and voting is as shown below (before entering the lock phase, you can cancel the created proposal at any time by proposal)</p>
-<p><img alt="proposal process" src="https://raw.githubusercontent.com/justlend/justlend-docs/main/images/proposal.png" /></p>
+<p><img alt="proposal process" src="../proposal.png" /></p>
 <ol>
 <li>Eligible accounts call <code>propose()</code> to create proposals. With the observed delay of 1, a proposal created at B remains Pending through B+1; B+2 is the earliest Active block. Read <code>state(proposalId)</code> before casting a vote.</li>
 <li>Voting is token-weighted: <strong>1 JST wrapped as WJST represents 1 whole vote</strong>, not one vote per holder. Voters may vote for, against, or abstain, using available WJST at voting time; the voted weight is locked for the proposal. The voting period lasts for 3 days. After voting is no longer Pending or Active, unlocking votes and withdrawing JST are separate user transactions; see the <a href="../../developers/supply_and_borrow_market/governance/#available-votes-locks-and-withdrawal">governance contract reference</a>.</li>
@@ -2740,7 +2740,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="October 21, 2026 09:27:14 UTC">2026-10-21</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 18, 2026 03:36:15 UTC">2026-12-18</span>
   </span>
 
     

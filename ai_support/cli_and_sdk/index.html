@@ -148,8 +148,8 @@
         },
         "about": { "@id": "https://docs.justlend.org/#protocol" },
         "description": "Official source-installable JustLend CLI and V2 utility library for deterministic terminal automation and embedded TRON application integrations, with JSON, exit-code, signing, and safety guidance.",
-        "dateModified": "2026-11-16",
-        "datePublished": "2026-11-16"
+        "dateModified": "2026-12-18",
+        "datePublished": "2026-12-18"
       }
     ]
   }
@@ -1868,12 +1868,31 @@
 
 
 
-<li class="md-nav__item ">
-  <a href="#which-integration-surface-should-an-agent-choose" class="md-nav__link">
+<li class="md-nav__item has-children">
+  <a href="#which-integration-surface-should-an-agent-choose" class="md-nav__link" aria-expanded="true">
     <span class="md-ellipsis">
       Which integration surface should an agent choose?
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Which integration surface should an agent choose?">
+      <ul class="md-nav__list">
+        
+          
+
+
+
+<li class="md-nav__item ">
+  <a href="#read-to-write-handoff-boundary-example-strx" class="md-nav__link">
+    <span class="md-ellipsis">
+      Read-to-write handoff boundary (example: sTRX)
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2852,32 +2871,79 @@ justlend<span class="w"> </span>--json<span class="w"> </span>--network<span cla
 <tr>
 <th>Need</th>
 <th>Use</th>
+<th>Read-only boundary / handoff</th>
+<th>Wallet &amp; HITL confirmation</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>Public read-only HTTP data</td>
 <td><a href="../../developers/apis/justlend_apis.yaml">OpenAPI</a></td>
+<td>Strictly read-only HTTP queries; hand off to Full MCP Server or CLI for any transaction.</td>
+<td>No wallet, no HITL.</td>
 </tr>
 <tr>
 <td>Wallet-aware agent tools with discoverable schemas</td>
 <td><a href="../mcp_server/">Full MCP server</a></td>
+<td>Handles both read-only tools (V1, V2/Moolah, sTRX, Energy, Governance) and on-chain writes.</td>
+<td>Read tools: no signing / no HITL. Public reads need no wallet. Reads that default to the wallet, rental previews with <code>receiverAddress</code>, and <code>get_energy_payment_risk</code> require wallet context. Write tools: signing wallet + explicit HITL confirmation.</td>
 </tr>
 <tr>
 <td>Read-only reusable agent instructions</td>
 <td><a href="../justlend_skills/">JustLend Skills</a></td>
+<td>Bundled 9-tool lite server stops at read-only V1 market/account/balance/allowance queries; hand off to Full MCP Server for V2/sTRX/Energy/Governance tools and <strong>all</strong> writes.</td>
+<td>Bundled server: TronGrid API key only (no wallet, no HITL). Handoff writes: Full MCP signing wallet + HITL.</td>
 </tr>
 <tr>
 <td>Reproducible shell/CI automation</td>
 <td><strong>JustLend CLI</strong></td>
+<td>Read commands and <code>--dry-run</code> stay read-only; signing/broadcast commands require explicit opt-in (<code>--yes</code> in non-interactive mode).</td>
+<td>Read / <code>--dry-run</code>: no signer. Broadcast: configured signer + explicit human confirmation.</td>
 </tr>
 <tr>
 <td>Embedded browser or Node.js contract integration</td>
 <td><strong>JustLend V2 Utils</strong></td>
+<td>Read helpers vs. transaction-building write helpers (<code>depositToVault</code>, <code>borrow</code>, <code>repay</code>, <code>liquidate</code>, <code>purchase()</code>, etc.).</td>
+<td>Writes require injected signing <code>TronWeb</code> + explicit human confirmation before mainnet broadcast.</td>
 </tr>
 <tr>
 <td>Deployed addresses and ABI lookup</td>
 <td><a href="../../developers/contracts.json"><code>contracts.json</code></a> + <a href="../../developers/abis/">JSON ABIs</a></td>
+<td>Static read-only metadata.</td>
+<td>No wallet, no HITL.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="read-to-write-handoff-boundary-example-strx">Read-to-write handoff boundary (example: sTRX)<a class="headerlink" href="#read-to-write-handoff-boundary-example-strx" title="Permanent link">&para;</a></h3>
+<p>Keep <strong>no signing required</strong> distinct from <strong>no wallet context required</strong>, and make component handoff and human confirmation explicit (the bundled 9-tool Skills lite server covers V1 reads only, not sTRX tools — sTRX reads and writes both run on the <a href="../mcp_server/">Full MCP server</a>):</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Wallet requirement</th>
+<th>HITL confirmation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Query public protocol data (<code>get_strx_dashboard</code>)</td>
+<td>Not required</td>
+<td>Not required</td>
+</tr>
+<tr>
+<td>Query sTRX status for a specific address (<code>get_strx_account</code>, <code>get_strx_balance</code>, <code>check_strx_withdrawal_eligibility</code> with explicit <code>address</code>)</td>
+<td>Not required when <code>address</code> is passed explicitly</td>
+<td>Not required</td>
+</tr>
+<tr>
+<td>Query sTRX status for the current wallet (same tools omitting <code>address</code>)</td>
+<td>Configured wallet context required (no signing)</td>
+<td>Not required</td>
+</tr>
+<tr>
+<td>Initiate <code>unstake_strx</code> (preview rate/balance and ~14-day unbonding period first)</td>
+<td>Signing wallet required</td>
+<td><strong>Required</strong> (explicit HITL)</td>
 </tr>
 </tbody>
 </table>
@@ -2901,7 +2967,7 @@ justlend<span class="w"> </span>--json<span class="w"> </span>--network<span cla
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="November 16, 2026 07:45:22 UTC">2026-11-16</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 18, 2026 06:11:15 UTC">2026-12-18</span>
   </span>
 
     
