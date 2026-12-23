@@ -644,6 +644,242 @@ console.log(JSON.stringify({once, stable:normalizeMcpCatalog(once) === once}));
                 for token in forbidden:
                     self.assertNotIn(token, content, str(path.relative_to(site)))
 
+    def test_sbm_pitfalls_withdraw_and_nile_contracts_accuracy(self):
+        pitfalls = read("docs/developers/common_pitfalls.md")
+        sbm = read("docs/developers/supply_and_borrow_market/sbm.md")
+        withdraw = read("docs/getting_started/concepts/withdraw.md")
+        contracts = json.loads(read("docs/developers/contracts.json"))
+
+        # JL-039: TRON Mainnet USDT allows direct non-zero overwrite; approve(0) is a defensive pattern.
+        self.assertNotIn("notably **TRON USDT** (`TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`) — reject", pitfalls)
+        self.assertNotIn("notably **TRON USDT** (`TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`) — are non-standard", sbm)
+        self.assertNotIn("TRON USDT requires\n  // approve(0)", sbm)
+        self.assertNotIn("TRON USDT's `approve()` reverts", sbm)
+        self.assertNotIn('non-zero → non-zero approve reverts', sbm)
+        self.assertNotIn("breaks on the second `mint`", sbm)
+        self.assertIn("deprecated == false", pitfalls)
+        self.assertIn("deprecated == false", sbm)
+
+        # JL-041: feeLimit is energy-only in SUN, bandwidth accounted for separately.
+        self.assertNotIn("energy + bandwidth", sbm)
+        self.assertIn("energy budget upper bound in SUN", sbm)
+        self.assertIn("bandwidth fees are accounted for", sbm)
+
+        # JL-042: distinguish exact-amount repayment from full MAX_UINT repayment,
+        # require an explicit approval cap (no silent MAX_UINT fallback), simulate
+        # nonpayable borrowBalanceCurrent via triggerConstantContract (never .call()),
+        # wait for confirmation, and re-verify live debt/balance/allowance before repaying.
+        self.assertIn("repayUSDTExact", sbm)
+        self.assertIn("repayUSDTFull", sbm)
+        self.assertIn("repayBorrow(amountWithDecimals)", sbm)
+        self.assertIn("repayBorrow(MAX_UINT)", sbm)
+        self.assertNotIn("?? MAX_UINT", sbm)
+        self.assertNotIn("borrowBalanceCurrent(owner).call()", sbm)
+        self.assertIn("shouldPollResponse: true", sbm)
+        self.assertIn("triggerConstantContract", sbm)
+        self.assertIn("borrowBalanceCurrent(address)", sbm)
+        self.assertIn("balanceOf(owner)", sbm)
+
+        # Execute the documented safeApprove / repayUSDTExact / repayUSDTFull code
+        # directly against an offline mock TronWeb that enforces TronWeb 6.x's
+        # nonpayable .call() restriction and models debt accrual during approval.
+        supply_block = javascript_block("docs/developers/supply_and_borrow_market/sbm.md", "safeApprove")
+        pitfalls_approve_block = javascript_block("docs/developers/common_pitfalls.md", "safeApprove")
+        extract_fn = lambda src: re.search(r"async function safeApprove\b[\s\S]*?\n\}", src).group(0)
+        self.assertEqual(extract_fn(pitfalls_approve_block), extract_fn(supply_block))
+        repay_block = javascript_block("docs/developers/supply_and_borrow_market/sbm.md", "repayUSDTFull")
+        behavior = run_js(f"""
+const origLog = console.log;
+console.log = () => {{}};
+const USDT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+const JUSDT = 'TXJgMdjVX5dKiQaUi9QobwNxtSQaFqccvd';
+let state = {{}};
+const tronWeb = {{
+  defaultAddress: {{ base58: 'TTestOwnerAddress11111111111111111' }},
+  transactionBuilder: {{
+    async triggerConstantContract(addr, selector, _opts, params, issuer) {{
+      if (addr !== JUSDT || selector !== 'borrowBalanceCurrent(address)') {{
+        throw new Error(`unexpected triggerConstantContract: ${{addr}} ${{selector}}`);
+      }}
+      if (!params?.[0] || params[0].type !== 'address' || params[0].value !== issuer) {{
+        throw new Error('invalid borrowBalanceCurrent params');
+      }}
+      state.calls.push(['triggerConstantContract', selector, state.debt.toString()]);
+      return {{
+        result: {{ result: true }},
+        constant_result: [state.debt.toString(16).padStart(64, '0')]
+      }};
+    }}
+  }},
+  contract() {{
+    return {{
+      async at(addr) {{
+        if (addr === USDT) {{
+          return {{
+            allowance: () => ({{ call: async () => state.allowance.toString() }}),
+            balanceOf: () => ({{ call: async () => state.balance.toString() }}),
+            approve: (_spender, amt) => ({{
+              send: async (opts = {{}}) => {{
+                state.calls.push(['approve', String(amt), Boolean(opts.shouldPollResponse), Boolean(opts.rawResponse)]);
+                if (!state.staleAllowance) state.allowance = BigInt(amt);
+                if (state.debtAfterApprove !== null) state.debt = state.debtAfterApprove;
+                if (state.balanceAfterApprove !== null) state.balance = state.balanceAfterApprove;
+                return {{ tx: 'ok' }};
+              }}
+            }})
+          }};
+        }}
+        if (addr === JUSDT) {{
+          return {{
+            borrowBalanceCurrent: () => ({{
+              call: async () => {{
+                throw new Error('Methods with state mutability "nonpayable" must use send()');
+              }}
+            }}),
+            repayBorrow: (amt) => ({{
+              send: async (opts = {{}}) => {{
+                state.calls.push(['repayBorrow', String(amt), opts.feeLimit]);
+                return 'tx-repay';
+              }}
+            }})
+          }};
+        }}
+        throw new Error('unexpected addr: ' + addr);
+      }}
+    }};
+  }}
+}};
+{supply_block}
+{repay_block}
+const runCase = async (init, fn) => {{
+  state = {{
+    allowance: 0n,
+    balance: 200_000_000n,
+    debt: 100_000_000n,
+    debtAfterApprove: null,
+    balanceAfterApprove: null,
+    staleAllowance: false,
+    calls: [],
+    ...init
+  }};
+  try {{
+    await fn();
+    return {{ ok: true, calls: state.calls }};
+  }} catch (err) {{
+    return {{ ok: false, error: err.message, calls: state.calls }};
+  }}
+}};
+const MAX_UINT = (2n ** 256n - 1n).toString();
+const out = {{
+  exactFresh: await runCase({{ allowance: 0n }}, () => repayUSDTExact('100')),
+  exactAlreadyApproved: await runCase({{ allowance: 100n }}, () => repayUSDTExact('100')),
+  exactExisting50: await runCase({{ allowance: 50n }}, () => repayUSDTExact('100')),
+  fullMissingCap: await runCase({{}}, () => repayUSDTFull()),
+  fullDebtExceedsCap: await runCase({{ debt: 101_000_000n }}, () => repayUSDTFull('100000000')),
+  fullInsufficientBalance: await runCase({{ debt: 100_000_000n, balance: 99_000_000n }}, () => repayUSDTFull('105000000')),
+  fullStaleAllowance: await runCase({{ staleAllowance: true }}, () => repayUSDTFull('105000000')),
+  fullDebtGrewDuringApprove: await runCase(
+    {{ debt: 100_000_000n, debtAfterApprove: 100_000_002n }},
+    () => repayUSDTFull('100000001')
+  ),
+  fullBalanceDroppedDuringApprove: await runCase(
+    {{ debt: 100_000_000n, balance: 200_000_000n, debtAfterApprove: 100_000_001n, balanceAfterApprove: 100_000_000n }},
+    () => repayUSDTFull('105000000')
+  ),
+  fullWithCap: await runCase(
+    {{ debt: 100_000_000n, debtAfterApprove: 100_000_001n }},
+    () => repayUSDTFull('105000000')
+  ),
+  fullExplicitMax: await runCase({{ debt: 100_000_000n }}, () => repayUSDTFull(MAX_UINT)),
+}};
+origLog(JSON.stringify(out));
+""")
+        max_uint = str(2**256 - 1)
+        self.assertEqual(behavior["exactFresh"], {
+            "ok": True,
+            "calls": [["approve", "100", True, True], ["repayBorrow", "100", 200_000_000]],
+        })
+        self.assertEqual(behavior["exactAlreadyApproved"], {
+            "ok": True,
+            "calls": [["repayBorrow", "100", 200_000_000]],
+        })
+        self.assertEqual(behavior["exactExisting50"], {
+            "ok": True,
+            "calls": [
+                ["approve", "0", True, True],
+                ["approve", "100", True, True],
+                ["repayBorrow", "100", 200_000_000],
+            ],
+        })
+        self.assertFalse(behavior["fullMissingCap"]["ok"])
+        self.assertEqual(behavior["fullMissingCap"]["calls"], [])
+        self.assertFalse(behavior["fullDebtExceedsCap"]["ok"])
+        self.assertEqual(behavior["fullDebtExceedsCap"]["calls"], [
+            ["triggerConstantContract", "borrowBalanceCurrent(address)", "101000000"],
+        ])
+        self.assertFalse(behavior["fullInsufficientBalance"]["ok"])
+        self.assertEqual(behavior["fullInsufficientBalance"]["calls"], [
+            ["triggerConstantContract", "borrowBalanceCurrent(address)", "100000000"],
+        ])
+        self.assertFalse(behavior["fullStaleAllowance"]["ok"])
+        self.assertEqual(behavior["fullStaleAllowance"]["calls"], [
+            ["triggerConstantContract", "borrowBalanceCurrent(address)", "100000000"],
+            ["approve", "105000000", True, True],
+        ])
+        self.assertFalse(behavior["fullDebtGrewDuringApprove"]["ok"])
+        self.assertIn("below latest accrued debt", behavior["fullDebtGrewDuringApprove"]["error"])
+        self.assertEqual(behavior["fullDebtGrewDuringApprove"]["calls"], [
+            ["triggerConstantContract", "borrowBalanceCurrent(address)", "100000000"],
+            ["approve", "100000001", True, True],
+            ["triggerConstantContract", "borrowBalanceCurrent(address)", "100000002"],
+        ])
+        self.assertFalse(behavior["fullBalanceDroppedDuringApprove"]["ok"])
+        self.assertIn("insufficient USDT balance after approval", behavior["fullBalanceDroppedDuringApprove"]["error"])
+        self.assertEqual(behavior["fullBalanceDroppedDuringApprove"]["calls"], [
+            ["triggerConstantContract", "borrowBalanceCurrent(address)", "100000000"],
+            ["approve", "105000000", True, True],
+            ["triggerConstantContract", "borrowBalanceCurrent(address)", "100000001"],
+        ])
+        self.assertEqual(behavior["fullWithCap"], {
+            "ok": True,
+            "calls": [
+                ["triggerConstantContract", "borrowBalanceCurrent(address)", "100000000"],
+                ["approve", "105000000", True, True],
+                ["triggerConstantContract", "borrowBalanceCurrent(address)", "100000001"],
+                ["repayBorrow", max_uint, 200_000_000],
+            ],
+        })
+        self.assertEqual(behavior["fullExplicitMax"], {
+            "ok": True,
+            "calls": [
+                ["triggerConstantContract", "borrowBalanceCurrent(address)", "100000000"],
+                ["approve", max_uint, True, True],
+                ["triggerConstantContract", "borrowBalanceCurrent(address)", "100000000"],
+                ["repayBorrow", max_uint, 200_000_000],
+            ],
+        })
+
+        # JL-043: withdraw concept page matches SBM non-reverting Failure semantics.
+        self.assertNotIn("Both revert if liquidity falls below", withdraw)
+        self.assertIn("Failure(uint error, uint info, uint detail)", withdraw)
+        self.assertIn("Redeem", withdraw)
+        self.assertIn("never treat a non-reverted transaction alone as a successful withdrawal", withdraw)
+
+        # JL-071: all Nile contract explorer URLs must point to nile.tronscan.org.
+        nile = contracts["networks"]["nile"]
+        nile_urls = []
+        def collect_urls(obj):
+            if isinstance(obj, dict):
+                for k, v in obj.items():
+                    if k == "tronscan" and isinstance(v, str):
+                        nile_urls.append(v)
+                    else:
+                        collect_urls(v)
+        collect_urls(nile)
+        self.assertGreaterEqual(len(nile_urls), 5)
+        for url in nile_urls:
+            self.assertTrue(url.startswith("https://nile.tronscan.org/"), url)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
