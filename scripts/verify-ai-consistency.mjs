@@ -45,6 +45,7 @@ const textFiles = (await filesUnder('docs/')).filter((url) =>
   /\.(md|txt|json|ya?ml)$/.test(url.pathname) && !url.pathname.endsWith('/CHANGELOG.md'),
 );
 const stalePatterns = [
+  /https:\/\/tegrow\.ablesdxd\.link/i,
   /17 active \+ 6 legacy = 23/,
   /17 of 23 jToken markets/,
   /6 of 23 jToken markets/,
@@ -67,25 +68,29 @@ for (const url of textFiles) {
 const recommendedNodeVersion = (await read('.nvmrc')).trim();
 const nodePrerequisite = `[Node.js](https://nodejs.org/) **${recommendedNodeVersion}** (recommended)`;
 
+const energyPurchase = ['https://energy-api.justlend.org', '`can_fulfill: true`', '`refunded`', '`expectedAmountSun`', '`expectedPayAddress`'];
 const requiredSnippets = {
   'docs/index.md': ['18 active + 6 legacy = 24', 'justlend-cli', 'justlend-utils-v2'],
   'docs/getting_started/overview.md': ['18 active + 6 legacy = 24'],
   'docs/developers/contracts_overview.md': ['18 active + 6 legacy = 24', 'per market, 23 instances'],
   'docs/ai_support/mcp_server.md': [
-    'v1.1.4', '104 tools', '24 jToken markets in total', '| jU', '`outputSchema`', '`structuredContent`', 'get_energy_purchase_history', 'https://tegrow.ablesdxd.link', 'exact signed request',
+    'v1.1.4', '104 tools', '24 jToken markets in total', '| jU', '`outputSchema`', '`structuredContent`', 'get_energy_purchase_history', 'exact signed request',
+    ...energyPurchase,
     nodePrerequisite,
     `The script checks the recommended Node.js version (${recommendedNodeVersion}),`,
   ],
   'docs/ai_support/justlend_skills.md': [
     '`1.1.1`', '6 structured skill modules', 'justlend-energy-purchase', '8 static shortcuts', '`structuredContent`', '`rate_limit`',
+    ...energyPurchase,
     nodePrerequisite,
   ],
   'docs/ai_support/cli_and_sdk.md': [
     'justlend/justlend-cli', '`1.0.1`', '30 top-level command groups', 'energy purchase history <payer>', 'schemas/output-v1.schema.json', 'justlend/justlend-utils-v2', '--dry-run',
+    ...energyPurchase, '`baseUrl`',
     `Recommended Node.js version for the CLI and server-side SDK integrations: **${recommendedNodeVersion}**.`,
   ],
   'docs/llms.txt': ['justlend-cli', 'v1.1.4', 'v1.1.1', 'justlend-utils-v2', '/lend/account?addresses={address}'],
-  'docs/llms-full.txt': ['JustLend CLI — deterministic terminal automation', 'v1.0.1', 'v1.1.4', 'v1.1.1', 'JustLend V2 Utils'],
+  'docs/llms-full.txt': ['JustLend CLI — deterministic terminal automation', 'v1.0.1', 'v1.1.4', 'v1.1.1', 'JustLend V2 Utils', ...energyPurchase],
   'docs/documents/aidocs/source_of_truth.md': ['JustLend CLI', 'JustLend V2 Utils'],
 };
 for (const [path, snippets] of Object.entries(requiredSnippets)) {
@@ -117,6 +122,11 @@ check(
   'MCP catalog must document output schema coverage for all 104 tools',
 );
 check(mcpCatalog.includes('### `get_energy_purchase_history`'), 'MCP catalog must expose public energy purchase history');
+const purchaseSection = mcpCatalog.match(/### `buy_energy_direct`[\s\S]*?(?=\n### `)/)?.[0] ?? '';
+for (const field of ['expectedAmountSun', 'expectedPayAddress', 'confirmPayment']) {
+  const row = purchaseSection.split('\n').find(line => line.startsWith('| `' + field + '` |'));
+  check(row?.split('|')[3]?.trim() === '✅', `buy_energy_direct must require ${field}`);
+}
 const riskSection = mcpCatalog.match(/### `get_energy_payment_risk`[\s\S]*?(?=\n### `)/)?.[0] ?? '';
 check(
   riskSection.includes('for the configured wallet without replaying a signed payment') &&

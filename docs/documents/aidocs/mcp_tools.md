@@ -38,7 +38,7 @@ Chinese query aliases: “查询市场/APY/TVL” maps to market read tools; “
 
 ---
 
-> **Source snapshot:** the catalog below is generated from `@justlend/mcp-server-justlend` **v1.1.4** (published on npm). Inspect your installed package version and live `tools/list` if your deployment is pinned to an earlier release.
+> **Source snapshot:** the catalog below is generated from `@justlend/mcp-server-justlend` **v1.1.4** (published on npm). The `buy_energy_direct` and V2 mining claim descriptions include [source clarifications](https://github.com/justlend/mcp-server-justlend/pull/37). Check your installed package and live `tools/list` for the exact behavior of your deployment.
 
 ## Generated MCP API List — `@justlend/mcp-server-justlend` v1.1.4
 
@@ -690,7 +690,7 @@ The envelope version covers `schemaVersion`, `tool`, and `result`, not every nes
 **Buy Energy Direct**
 - **Side effect**: 🔴 On-chain transaction — signs a TRX payment locally and submits it to the configured backend, which may broadcast it. Requires explicit confirmation of the exact amount, payee, receivers, duration, and network.
 - **annotations**: idempotent: false · openWorld: true
-- **Description**: VALUE-MOVING OPERATION. Buy energy by signing a native TRX payment. The MCP server never broadcasts the payment locally; the configured energy service validates and may broadcast it. Call quote_energy_purchase first, show the payer, receivers, duration, and exact TRX amount to the user, and set confirmPayment=true only after the user explicitly confirms. Ambiguous submissions retry only the same signed transaction and block a new payment.
+- **Description**: VALUE-MOVING OPERATION. Buy energy by signing a native TRX payment. The MCP server never broadcasts the payment locally; the configured energy service validates and may broadcast it. Call quote_energy_purchase first, show the payer, receivers, duration, exact TRX amount and payment address, and set confirmPayment=true only after the user explicitly confirms. Ambiguous submissions retry only the same signed transaction and block a new payment.
 - **Output schema**: common structured envelope v1.0.0 (`schemaVersion`, `tool`, `result`)
 
 | Param | Type | Required | Default | Description |

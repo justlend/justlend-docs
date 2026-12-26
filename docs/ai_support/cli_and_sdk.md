@@ -45,8 +45,9 @@ The CLI exposes 30 top-level command groups covering V1 and V2 lending, vaults, 
 - Use `--dry-run --dry-run-owner <address>` first. Dry-run simulates and never signs or broadcasts.
 - Use `--no-broadcast` for sign-only validation, then broadcast only after explicit human intent.
 - Energy direct purchase is the exception: it rejects `--no-broadcast` because the configured backend controls broadcast. Use `energy purchase quote` or `--dry-run` before the explicitly confirmed purchase instead.
-- Mainnet energy purchase uses the official `https://tegrow.ablesdxd.link` service by default. Nile requires an explicit matching custom `--energy-api-url`; the CLI rejects the production service on non-mainnet, including `buy --dry-run`.
-- Use `energy purchase history <payer>` to recover public in-progress/settled orders. An ambiguous result may retain the exact signed request in the local mode-`0600` risk file; it is redacted from output and blocks another payment until history reconciliation clears it.
+- The [updated CLI](https://github.com/justlend/justlend-cli/pull/4) defaults to `https://energy-api.justlend.org` on mainnet. Check your installed build and overrides. Nile requires an explicit matching custom `--energy-api-url`; the CLI rejects the production service on non-mainnet, including `buy --dry-run`.
+- Require `can_fulfill: true` and a valid transfer address from the live quote. Confirm both the payment amount and payee. Contract payments are unsupported. A `refunded` order is terminal, not delivered.
+- Keep the original API URL and provider for pending payments. Use `energy purchase history <payer>` to recover public in-progress/settled orders. An ambiguous result may retain the exact signed request in the local mode-`0600` risk file; it is redacted from output and blocks another payment until history reconciliation clears it.
 - In non-interactive or JSON mode, writes require `--yes`; that flag bypasses the local prompt and must not be added automatically.
 - Prefer `--network nile` for integration tests. Mainnet writes are irreversible.
 
@@ -91,7 +92,7 @@ tronObj.network = 'nile';
 3. Inspect whether a helper is read-only or creates a transaction before calling it. `depositToVault`, `supplyCollateral`, `borrow`, `repay`, `liquidate`, `multiClaim`, and energy `purchase()` are write paths.
 4. Keep private keys, signed transactions, and wallet session material out of prompts, logs, and tool output.
 5. Use Nile and a non-production wallet for tests. Require explicit human confirmation immediately before a Mainnet signature or broadcast.
-6. For energy purchases, use the official service only on mainnet, configure a matching service on non-mainnet, and preserve durable payment-risk state; never fabricate pricing or payment-address fallbacks.
+6. Unlike the CLI, the SDK requires an explicit HTTPS `baseUrl`; there is no production fallback. Use the official service only on mainnet and preserve durable payment-risk state. Pass the confirmed quote's `total_sun` and `payment_address` as `expectedAmountSun` and `expectedPayAddress` to `purchase()`. Never substitute a configured payee for a missing quote address.
 
 ## Which integration surface should an agent choose?
 
