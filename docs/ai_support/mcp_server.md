@@ -194,13 +194,18 @@ export MCP_CORS_ORIGIN=""          # required allow-list if you bind to a non-lo
 # Required in HTTP mode — see "HTTP Mode Authentication" below for how to generate one
 export MCP_API_KEY="your_strong_random_secret"
 
-# Optional energy direct-purchase override; mainnet defaults to https://tegrow.ablesdxd.link
-export JUSTLEND_ENERGY_API_URL="https://energy-api.example"
-# Custom/test endpoints also require this explicit trust opt-in
-export JUSTLEND_ALLOW_UNTRUSTED_HOSTS="1"
+# Optional: only for a verified custom/test service, not the mainnet default.
+# export JUSTLEND_ENERGY_API_URL="https://energy-api.example"
+# export JUSTLEND_ALLOW_UNTRUSTED_HOSTS="1"
 ```
 
-Energy direct purchase is fail-closed: mainnet uses the official `https://tegrow.ablesdxd.link` service by default, while a non-mainnet signer requires a matching custom service. Load live limits with `get_energy_purchase_config`, obtain an authoritative `quote_energy_purchase`, show the exact payer/receivers/duration/TRX amount, and call `buy_energy_direct` with `confirmPayment=true` only after explicit confirmation. If submission is ambiguous or an idempotent response has no order token, query `get_energy_purchase_history` and then call `get_energy_payment_risk` with no arguments. The risk check is read-only, is scoped to the configured wallet, and never replays a stored payment. Never sign a second payment while the risk list is non-empty; replay/reconciliation is allowed only inside a separately user-confirmed `buy_energy_direct` recovery attempt.
+The [updated MCP source](https://github.com/justlend/mcp-server-justlend/pull/37) defaults to `https://energy-api.justlend.org` on mainnet. Check the installed build and any overrides; earlier packages may use a different endpoint. A non-mainnet signer requires a matching custom service. Recovery is bound to the original API URL and provider. Do not move a pending payment to a different endpoint.
+
+1. Fetch live limits with `get_energy_purchase_config` and request `quote_energy_purchase`. Require `can_fulfill: true` and a valid transfer address. Stop on a contract payment route or missing payee.
+2. Show the payer, receivers, energy per receiver, duration, exact TRX amount and payment address. Pass the quoted `total_sun` as `expectedAmountSun` and `payment_address` as `expectedPayAddress` to `buy_energy_direct`. Set `confirmPayment=true` only after explicit confirmation of both. Reconfirm if either changes.
+3. Stop polling a `refunded` order. Report a refund, not delivery.
+
+If submission is ambiguous or an idempotent response has no order token, query `get_energy_purchase_history` and then call `get_energy_payment_risk` with no arguments. The risk check is read-only, is scoped to the configured wallet, and never replays a stored payment. Never sign a second payment while the risk list is non-empty; replay/reconciliation is allowed only inside a separately user-confirmed `buy_energy_direct` recovery attempt.
 
 After signing, an ambiguous result may store the exact signed request (signature plus raw transaction) in the local mode-`0600` `~/.mcp-server-justlend/energy-payment-risks.json` recovery file. The request remains broadcastable until expiry, is redacted from MCP output, and is removed only after public history confirms the payment/order or the backend deterministically rejects it before broadcast. `get_energy_payment_risk` only observes this state; it cannot clear or replay the request.
 

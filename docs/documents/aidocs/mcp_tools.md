@@ -38,7 +38,7 @@ Chinese query aliases: “查询市场/APY/TVL” maps to market read tools; “
 
 ---
 
-> **Source snapshot:** the catalog below is generated from `@justlend/mcp-server-justlend` **v1.1.4** (published on npm). Inspect your installed package version and live `tools/list` if your deployment is pinned to an earlier release.
+> **Source snapshot:** the catalog below is generated from `@justlend/mcp-server-justlend` **v1.1.4** (published on npm). The `buy_energy_direct` and V2 mining claim descriptions include [source clarifications](https://github.com/justlend/mcp-server-justlend/pull/37). Check your installed package and live `tools/list` for the exact behavior of your deployment.
 
 ## Generated MCP API List — `@justlend/mcp-server-justlend` v1.1.4
 
@@ -690,7 +690,7 @@ The envelope version covers `schemaVersion`, `tool`, and `result`, not every nes
 **Buy Energy Direct**
 - **Side effect**: 🔴 On-chain transaction — signs a TRX payment locally and submits it to the configured backend, which may broadcast it. Requires explicit confirmation of the exact amount, payee, receivers, duration, and network.
 - **annotations**: idempotent: false · openWorld: true
-- **Description**: VALUE-MOVING OPERATION. Buy energy by signing a native TRX payment. The MCP server never broadcasts the payment locally; the configured energy service validates and may broadcast it. Call quote_energy_purchase first, show the payer, receivers, duration, and exact TRX amount to the user, and set confirmPayment=true only after the user explicitly confirms. Ambiguous submissions retry only the same signed transaction and block a new payment.
+- **Description**: VALUE-MOVING OPERATION. Buy energy by signing a native TRX payment. The MCP server never broadcasts the payment locally; the configured energy service validates and may broadcast it. Call quote_energy_purchase first, show the payer, receivers, duration, exact TRX amount and payment address, and set confirmPayment=true only after the user explicitly confirms. Ambiguous submissions retry only the same signed transaction and block a new payment.
 - **Output schema**: common structured envelope v1.0.0 (`schemaVersion`, `tool`, `result`)
 
 | Param | Type | Required | Default | Description |
@@ -1404,7 +1404,7 @@ The envelope version covers `schemaVersion`, `tool`, and `result`, not every nes
 **Claim Moolah Mining Period**
 - **Side effect**: 🔴 On-chain transaction — may move assets or change allowances, collateral membership, votes, or protocol state. Builds a transaction, requires wallet signing, and may broadcast; explicit human confirmation (HITL) is required before execution.
 - **annotations**: idempotent: false · openWorld: true
-- **Description**: Claim a single V2 mining airdrop round via multiClaim() on the Moolah merkle distributor. Pass periodKey from get_moolah_pending_mining_periods (preferred) or supply merkleIndex / index / amounts / proof directly. Pre-checks isClaimed() and merkleRoots() on-chain so the wallet does not pay gas for a guaranteed-revert tx. Mainnet currently errors with 'distributor not configured' until the V2 contract ships — nile testnet works.
+- **Description**: Claim a single V2 mining airdrop round via multiClaim() on the V2 merkle distributor. Pass periodKey from get_moolah_pending_mining_periods (preferred) or supply merkleIndex / index / amounts / proof directly. Pre-checks isClaimed() and merkleRoots() on-chain so the wallet does not pay gas for a guaranteed-revert tx. This server supports V2 claims on Nile only; mainnet claims are disabled.
 - **Output schema**: common structured envelope v1.0.0 (`schemaVersion`, `tool`, `result`)
 
 | Param | Type | Required | Default | Description |

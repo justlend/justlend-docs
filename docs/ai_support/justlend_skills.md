@@ -273,10 +273,12 @@ Rent TRON Energy from the JustLend marketplace at 50-80% lower cost than burning
 
 ### Energy Direct Purchase (justlend-energy-purchase)
 
-Obtain an authoritative quote, confirm the exact `total_sun` payment, submit it for backend-controlled broadcast, track token-bearing orders, recover tokenless results through public payer history, and inspect the configured wallet’s unresolved risk state before initiating another purchase.
+Use the full server's quote only when it returns `can_fulfill: true` and a valid transfer address. Stop if the route requires a contract payment. Confirm the exact amount and payment address with the user. Pass `total_sun` as `expectedAmountSun` and `payment_address` as `expectedPayAddress` to `buy_energy_direct`; set `confirmPayment=true` only after confirmation.
+
+Track token-bearing orders and recover tokenless results through public payer history. Stop polling at `refunded` and report a refund, not delivery. Inspect the configured wallet’s unresolved risk state before initiating another purchase.
 
 !!! warning
-    This skill requires the [full MCP server](mcp_server.md) and a signing wallet. Mainnet uses the official `https://tegrow.ablesdxd.link` endpoint by default; a custom/test or non-mainnet service must be configured explicitly. Never expose a private key or signed transaction in tool output. The full server may retain the exact signed request in a local mode-`0600` recovery file after an ambiguous submission. The no-argument risk check is read-only and never replays it; never retry with a second payment while payment risk is unresolved.
+    This skill requires the [full MCP server](mcp_server.md) and a signing wallet. The [updated full server](https://github.com/justlend/mcp-server-justlend/pull/37) defaults to `https://energy-api.justlend.org` on mainnet. Check the installed version and configure a matching service explicitly on non-mainnet. Keep pending payments on their original endpoint and provider. Never expose a private key or signed transaction in tool output. The full server may retain the exact signed request in a local mode-`0600` recovery file after an ambiguous submission. The no-argument risk check is read-only and never replays it; never retry with a second payment while payment risk is unresolved.
 
 ### DAO Governance (justlend-governance-v1)
 
